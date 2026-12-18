@@ -1,0 +1,3 @@
+Desenvolver uma aplicação em notebook python que realize o benchmarking da mineração de dados realizada previamente. 
+Após, determinar em função do negócio selecionado pela equipe, critérios de seleção de dados que demonstrem a tendência de 
+produção de informações em um dashboard customizável, gerando relatório técnico para tomadas de decisão.

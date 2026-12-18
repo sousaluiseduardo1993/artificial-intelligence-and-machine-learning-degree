@@ -1,0 +1,518 @@
+---
+title: "Memória de cálculo: fatores associados ao valor de venda da produção mineral brasileira"
+subtitle: "Regressão linear múltipla em R base, Etapas 1 a 10 do roteiro | Estatística Aplicada à Inteligência Artificial, 2026.2"
+author:
+  - "Francisco Castellani Cunha"
+  - "Grazielle Matos dos Reis"
+  - "Linda Jaya Merino Pena"
+  - "Luis Eduardo de Sousa"
+date: "30 de novembro de 2026"
+output:
+  html_document:
+    toc: true
+    toc_depth: 2
+    toc_float: true
+    number_sections: false
+    theme: flatly
+---
+
+<!--
+ARQUIVO 1 DO PROJETO: MEMÓRIA DE CÁLCULO EM R BASE
+- Papel no projeto: reproduz, passo a passo e com o código visível, todos os cálculos
+  do relatório, na ordem das Etapas 1 a 10 do roteiro do professor e com o R base usado
+  nas aulas. O relatório para entrega (Arquivo 2) usa o modelo em R Markdown do professor
+  (tidyverse) e chega aos mesmos números; o formulário (Arquivo 3) copia esses números.
+- Como usar: coloque Producao_Bruta_tratada.csv na mesma pasta deste .Rmd e clique em Knit.
+- Pacotes: nenhum além do R base (stats, graphics, utils). O knitr só é usado para
+  gerar o documento e formatar as tabelas.
+- Decisões que valem para os três arquivos: semente 2026; divisão treino/teste 70/30
+  (roteiro, Etapa 9); Shapiro-Wilk numa amostra de 5.000 resíduos; três casas decimais.
+-->
+
+```{r setup, message = FALSE, warning = FALSE}
+# Projeto: Regressão Linear Múltipla - valor de venda da produção mineral brasileira
+# Equipe: Francisco Castellani Cunha, Grazielle Matos dos Reis,
+#         Linda Jaya Merino Pena e Luis Eduardo de Sousa        Data: 30/11/2026
+rm(list = ls())
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 8, fig.height = 5, fig.align = "center")
+set.seed(2026)                 # semente fixa: resultados reproduzíveis
+options(scipen = 999)          # evita notação científica nas saídas do console
+
+# Decisão de tratamento (Etapa 4): TRUE exclui do modelo principal os registros com
+# Valor Venda exatamente igual à Quantidade Venda (erro de declaração documentado).
+# Use FALSE para estimar com a base completa. Mesmo parâmetro no Arquivo 2.
+excluir_suspeitos <- TRUE
+
+# Formatação no padrão do formulário: três casas, milhar com ponto e decimal com vírgula
+fmt3    <- function(x) formatC(x, format = "f", digits = 3, big.mark = ".", decimal.mark = ",")
+fmt1    <- function(x) formatC(x, format = "f", digits = 1, big.mark = ".", decimal.mark = ",")
+fmt_int <- function(x) formatC(round(x), format = "d", big.mark = ".")
+fmt_p   <- function(p) ifelse(p < 0.001, "<0,001", fmt3(p))
+fmt_pct <- function(x) paste0(fmt1(100 * x), "%")
+sim_nao <- function(x) ifelse(x, "Sim", "Não")
+
+# Tabela padrão. O cifrão é escapado para o Pandoc não ler "R$ ... R$" como fórmula.
+escapa <- function(x) gsub("$", "\\$", x, fixed = TRUE)
+tabela <- function(df, legenda) {
+  df[] <- lapply(df, function(x) if (is.character(x)) escapa(x) else x)
+  names(df) <- escapa(names(df))
+  knitr::kable(df, caption = escapa(legenda), row.names = FALSE,
+               align = c("l", rep("r", ncol(df) - 1)))
+}
+```
+
+# Etapa 1. Pergunta de pesquisa e variáveis
+
+**Tema.** Fatores associados ao valor de venda da produção mineral brasileira: uma análise por regressão linear múltipla.
+
+**Pergunta de pesquisa.** Quais fatores estão associados ao valor de venda da produção mineral brasileira (Y), e com que intensidade, mantidos os demais fatores constantes?
+
+**Alcance.** O modelo mede associação estatística entre as variáveis observadas; não prova causalidade.
+
+| Código | Variável | Unidade | Papel | Justificativa resumida |
+|:--|:--|:--|:--:|:--|
+| Y | Valor Venda | R\$ (correntes) | Y | Receita declarada com a venda da produção bruta |
+| X1 | Quantidade Venda | t | X | Receita = preço × quantidade (Pindyck; Rubinfeld): associação positiva esperada |
+| X2 | Quantidade Produção: Minério ROM | t | X | Escala de extração: mais produção tende a gerar mais venda |
+| X3 | Valor Transformação/Consumo/Utilização nesta mina | R\$ | X | Uso cativo é destino alternativo à venda: associação negativa esperada |
+| X4 | Valor Transferência para Transformação/Utilização/Consumo | R\$ | X | Destino alternativo em operações verticalizadas, ligado ao porte |
+| X5 | Quantidade Transformação/Consumo/Utilização | t | X | Mesma lógica de X3, em volume físico |
+| X6 | Ano base, contado a partir de 2010 (2010 = 0) | ano | X | Tendência temporal (preços nominais, ciclo das commodities, coleta) |
+
+`Quantidade Contido` fica fora do modelo porque mistura unidades (t, kg, ct). O ano entra contado a partir de 2010 para que o intercepto corresponda a um ano observado; isso não muda as inclinações, o R² nem os testes. Atenção à especificação: X1 é um componente de Y (Y = preço médio × X1). O roteiro alerta contra explicativas que sejam parte de Y; por isso a Etapa 8 traz o modelo sem X1 como análise de sensibilidade.
+
+# Etapa 2. Escolher e validar a base de dados
+
+Base: Agência Nacional de Mineração (ANM), Anuário Mineral Brasileiro (AMB), Produção Bruta, no Portal Brasileiro de Dados Abertos. Os dados vêm dos Relatórios Anuais de Lavra (RAL) e têm origem declaratória.
+
+```{r leitura}
+arquivo <- "Producao_Bruta_tratada.csv"
+if (!file.exists(arquivo)) {
+  stop("Coloque 'Producao_Bruta_tratada.csv' na mesma pasta deste arquivo .Rmd.")
+}
+# O arquivo é UTF-8 com BOM e usa vírgula como separador e ponto como decimal
+bruto <- read.csv(arquivo, fileEncoding = "UTF-8-BOM", check.names = FALSE)
+nomes_originais <- names(bruto)
+dim(bruto)
+```
+
+```{r viabilidade}
+# Checagem rápida de viabilidade (código da Etapa 2 do roteiro)
+y_nome     <- "Valor Venda (R$)"
+preditoras_orig <- c("Quantidade Venda (t)", "Quantidade Produção - Minério ROM (t)",
+                     "Valor Transformação / Consumo / Utilização nesta mina (R$)",
+                     "Valor Transferência para Transformação / Utilização / Consumo (R$)",
+                     "Quantidade Transformação / Consumo / Utilização (t)", "Ano base")
+stopifnot(all(c(y_nome, preditoras_orig) %in% nomes_originais))
+
+n <- nrow(bruto); k <- length(preditoras_orig)
+c(n = n, k = k, obs_por_preditora = n / k)       # meta: n >= 30 e n / k >= 10
+
+round(100 * sapply(bruto, function(x) mean(is.na(x))), 1)                 # % de ausentes
+sapply(bruto[c(y_nome, preditoras_orig)], function(x) length(unique(x)))  # variação
+sapply(bruto[c(y_nome, preditoras_orig)], is.numeric)                     # todas numéricas?
+```
+
+# Etapa 3. Organizar o projeto e importar os dados
+
+```{r renomear}
+# Renomeia as colunas sem espaços nem acentos (Etapa 3 do roteiro)
+dicionario <- data.frame(
+  original = nomes_originais,
+  novo = c("ano_base", "uf", "classe_substancia", "substancia_mineral",
+           "x2_producao_rom", "qtd_contido", "unid_contido", "ind_contido",
+           "x1_venda", "y_valor_venda", "x5_qtd_transformacao",
+           "x3_valor_transformacao", "qtd_transferencia", "x4_valor_transferencia"),
+  check.names = FALSE
+)
+# Confere que cada nome novo corresponde à coluna certa antes de renomear
+stopifnot(dicionario$original[c(5, 9, 10, 11, 12, 14)] ==
+            c("Quantidade Produção - Minério ROM (t)", "Quantidade Venda (t)",
+              "Valor Venda (R$)", "Quantidade Transformação / Consumo / Utilização (t)",
+              "Valor Transformação / Consumo / Utilização nesta mina (R$)",
+              "Valor Transferência para Transformação / Utilização / Consumo (R$)"))
+names(bruto) <- dicionario$novo
+bruto$x6_ano <- bruto$ano_base - 2010   # ano contado a partir de 2010 (2010 = 0)
+
+xs   <- c("x1_venda", "x2_producao_rom", "x3_valor_transformacao",
+          "x4_valor_transferencia", "x5_qtd_transformacao", "x6_ano")
+vars <- c("y_valor_venda", xs)
+codigo <- setNames(c("Y", paste0("X", 1:6)), vars)
+
+tabela(dicionario[dicionario$novo %in% c(vars, "ano_base", "uf", "substancia_mineral"), ],
+       "Dicionário: nome original e nome usado no R")
+```
+
+```{r estrutura}
+str(bruto[vars])
+summary(bruto[vars])
+colSums(is.na(bruto[vars]))             # valores ausentes por coluna
+dup_exatas <- sum(duplicated(bruto))    # linhas duplicadas
+dup_exatas
+
+# Mesma combinação ano-UF-substância em mais de uma linha (elementos contidos diferentes)
+chave <- paste(bruto$ano_base, bruto$uf, bruto$substancia_mineral)
+repetidas <- unique(chave[duplicated(chave)])
+rom_igual <- sapply(repetidas, function(cc) length(unique(bruto$x2_producao_rom[chave == cc])) == 1)
+c(combinacoes_repetidas = length(repetidas), com_ROM_repetido = sum(rom_igual))
+
+# Base completa: só linhas sem ausentes nas variáveis do modelo
+ausentes <- sum(!complete.cases(bruto[vars]))
+base_completa <- bruto[complete.cases(bruto[vars]), ]
+base_completa$unidade <- paste0(base_completa$uf, " — ", base_completa$substancia_mineral,
+                                " (", base_completa$ano_base, ")")
+```
+
+**Consistência dos registros.** Em alguns registros o Valor Venda (R\$) é exatamente igual à Quantidade Venda (t), o que implica preço de R\$ 1,00 por tonelada para substâncias tão diferentes quanto saibro, níquel e ouro. O caso mais grave é AM, ouro, 2020: 29,96 milhões de toneladas de ouro vendidas, 276,5 vezes a própria produção ROM do registro. A igualdade exata entre um valor em reais e uma quantidade em toneladas é a marca de um erro de preenchimento da declaração, e não de um preço de mercado.
+
+```{r suspeitos}
+eh_suspeito <- base_completa$y_valor_venda > 0 &
+               base_completa$y_valor_venda == base_completa$x1_venda
+suspeitos <- base_completa[eh_suspeito, ]
+data.frame(unidade = suspeitos$unidade, valor_venda = suspeitos$y_valor_venda,
+           qtd_venda = suspeitos$x1_venda, producao_rom = suspeitos$x2_producao_rom,
+           venda_sobre_rom = round(suspeitos$x1_venda / suspeitos$x2_producao_rom, 2))
+
+# Base de trabalho do modelo principal
+df <- if (excluir_suspeitos) base_completa[!eh_suspeito, ] else base_completa
+n  <- nrow(df); k <- length(xs)
+c(linhas_lidas = nrow(bruto), linhas_com_ausente = ausentes,
+  registros_suspeitos = sum(eh_suspeito), excluidos = excluir_suspeitos * sum(eh_suspeito),
+  n = n, k = k, n_k = n / k)
+range(df$ano_base)
+```
+
+# Etapa 4. Análise exploratória dos dados
+
+```{r descritivas}
+q <- function(x, p) unname(quantile(x, p))
+tab_desc <- data.frame(media = sapply(df[vars], mean), dp = sapply(df[vars], sd),
+                       min = sapply(df[vars], min), q1 = sapply(df[vars], q, .25),
+                       mediana = sapply(df[vars], median), q3 = sapply(df[vars], q, .75),
+                       max = sapply(df[vars], max), zeros = sapply(df[vars], function(x) sum(x == 0)))
+round(tab_desc, 3)
+```
+
+```{r outliers}
+# Outliers pela regra de 1,5 x IQR (função do roteiro)
+outliers <- function(x) {
+  q <- quantile(x, c(.25, .75)); lim <- 1.5 * diff(q)
+  which(x < q[1] - lim | x > q[2] + lim)
+}
+n_out <- sapply(lapply(df[vars], outliers), length)
+iqr_zero <- tab_desc$q3 - tab_desc$q1 == 0
+tabela(data.frame(Variável = codigo[vars], `Nº de outliers` = n_out,
+                  `IQR igual a zero?` = sim_nao(iqr_zero), check.names = FALSE),
+       "Outliers pela regra de 1,5 × IQR")
+```
+
+Quando Q1 = Q3 = 0 (`r paste(codigo[vars][iqr_zero], collapse = " e ")`), o intervalo interquartil é zero e a regra marca como outlier todo valor positivo. Nessas variáveis, a contagem é de registros diferentes de zero, e não de valores atípicos no sentido usual.
+
+**Decisão sobre os outliers.** Os valores extremos são mantidos: correspondem a operações de grande porte (ferro, ouro, fosfato), e não a erros de digitação ou de unidade. Saem do modelo principal apenas os `r sum(eh_suspeito)` registros com erro de declaração documentado na Etapa 3, como o roteiro admite ("um valor atípico só sai da base com motivo documentado"). O modelo com a base completa é apresentado na Etapa 8 como análise de sensibilidade.
+
+```{r histogramas, fig.height = 6, fig.cap = "Histogramas das variáveis (escala log10(1 + x), exceto X6)"}
+par(mfrow = c(2, 4))
+for (v in vars) {
+  valores <- if (v == "x6_ano") df[[v]] else log10(1 + df[[v]])
+  hist(valores, main = codigo[v], xlab = "", ylab = "Frequência", col = "grey80", breaks = 30)
+}
+par(mfrow = c(1, 1))
+```
+
+```{r dispersao, fig.height = 8, fig.cap = "Matriz de dispersão (escala log10(1 + x), exceto X6)"}
+escala_log <- as.data.frame(lapply(df[vars], function(x) log10(1 + x)))
+escala_log$x6_ano <- df$x6_ano
+names(escala_log) <- codigo[vars]
+pairs(escala_log, pch = ".", col = rgb(0, 0, 0, .3))
+```
+
+```{r correlacao}
+matriz_cor <- cor(df[vars])
+dimnames(matriz_cor) <- list(codigo[vars], codigo[vars])
+round(matriz_cor, 3)
+
+# Maior correlação entre explicativas
+cx <- matriz_cor[-1, -1]; cx[upper.tri(cx, diag = TRUE)] <- NA
+ord <- order(abs(cx), decreasing = TRUE, na.last = NA)[1:3]
+pos <- arrayInd(ord, dim(cx))
+data.frame(par = paste(colnames(cx)[pos[, 2]], "e", rownames(cx)[pos[, 1]]), r = round(cx[ord], 3))
+```
+
+# Etapa 5. Regressões simples como ponto de partida
+
+```{r simples}
+simples <- t(sapply(xs, function(v) {
+  m <- lm(reformulate(v, response = "y_valor_venda"), data = df)
+  s <- summary(m)
+  c(coef = unname(coef(m)[2]), p = s$coefficients[2, 4], R2 = s$r.squared)
+}))
+round(simples, 4)
+
+tabela(data.frame(Variável = codigo[xs], Coeficiente = fmt3(simples[, "coef"]),
+                  `p-valor` = fmt_p(simples[, "p"]), `R²` = fmt3(simples[, "R2"]),
+                  `Significativa a 5%?` = sim_nao(simples[, "p"] < .05),
+                  `Significativa a 10%?` = sim_nao(simples[, "p"] < .10), check.names = FALSE),
+       "Regressões simples de Y contra cada explicativa")
+```
+
+# Etapa 6. Estimar o modelo de regressão linear múltipla
+
+```{r modelo}
+fml <- reformulate(xs, response = "y_valor_venda")
+Mm  <- lm(fml, data = df)
+summary(Mm)        # coeficientes, erros-padrão, t, p, R2, R2 ajustado, teste F
+confint(Mm)        # intervalos de confiança de 95%
+anova(Mm)
+```
+
+```{r matrizes}
+# Conferência por matrizes: b = (X'X)^-1 X'y
+X <- model.matrix(Mm); y <- df$y_valor_venda
+# As colunas de X têm escalas muito diferentes (toneladas, reais e anos): X'X fica
+# numericamente singular para o solve() (número de condição da ordem de 1e-21).
+# Solução: dividir cada coluna pela sua norma (Xe = X D^-1), resolver o sistema e
+# voltar à escala original: b = D^-1 (Xe'Xe)^-1 Xe'y. A fórmula é a mesma.
+d  <- sqrt(colSums(X^2))
+Xe <- sweep(X, 2, d, "/")
+b  <- solve(t(Xe) %*% Xe, t(Xe) %*% y) / d
+cbind(matriz = b[, 1], lm = coef(Mm), diferenca_relativa = (b[, 1] - coef(Mm)) / coef(Mm))
+
+# Decomposição da variação (SST = SSE + SSR)
+sst <- sum((y - mean(y))^2)
+sse <- sum(resid(Mm)^2)
+ssr <- sst - sse
+r2     <- ssr / sst
+r2_adj <- 1 - (sse / (n - k - 1)) / (sst / (n - 1))
+c(SST = sst, SSE = sse, SSR = ssr)
+c(R2_manual = r2, R2_lm = summary(Mm)$r.squared,
+  R2_ajustado_manual = r2_adj, R2_ajustado_lm = summary(Mm)$adj.r.squared)
+```
+
+```{r equacao}
+bm <- coef(Mm)
+equacao <- paste0("Ŷ = ", fmt3(bm[1]),
+                  paste0(ifelse(bm[-1] >= 0, " + ", " − "), fmt3(abs(bm[-1])), "·", codigo[xs],
+                         collapse = ""))
+s  <- summary(Mm)
+pF <- pf(s$fstatistic[1], s$fstatistic[2], s$fstatistic[3], lower.tail = FALSE)
+cat(equacao, "\n")
+cat("R² =", fmt3(s$r.squared), "| R² ajustado =", fmt3(s$adj.r.squared),
+    "| erro-padrão residual =", fmt3(sigma(Mm)), "| F =", fmt3(s$fstatistic[1]),
+    "| p-valor do F =", fmt_p(pF), "\n")
+```
+
+# Etapa 7. Interpretar os coeficientes
+
+```{r comparacao}
+comp <- cbind(simples = simples[, "coef"], multiplo = coef(Mm)[-1])
+round(comp, 3)
+
+dp_x <- sapply(df[xs], sd); dp_y <- sd(df$y_valor_venda)
+beta <- coef(Mm)[xs] * dp_x / dp_y            # coeficiente padronizado
+tabela(data.frame(Variável = codigo[xs], Simples = fmt3(comp[, 1]), Múltiplo = fmt3(comp[, 2]),
+                  `Mudou de sinal?` = sim_nao(sign(comp[, 1]) != sign(comp[, 2])),
+                  `Variação da magnitude` = fmt_pct((comp[, 2] - comp[, 1]) / abs(comp[, 1])),
+                  `Beta padronizado` = fmt3(beta),
+                  `Efeito de 1 DP de X (R$)` = fmt3(coef(Mm)[xs] * dp_x), check.names = FALSE),
+       "Coeficiente simples versus múltiplo e coeficiente padronizado")
+```
+
+```{r frases, results = "asis"}
+ic <- confint(Mm); pv <- summary(Mm)$coefficients[, 4]
+unidade <- c(x1_venda = "cada tonelada vendida adicional está associada",
+             x2_producao_rom = "cada tonelada adicional de produção ROM está associada",
+             x3_valor_transformacao = "cada R\\$ 1,00 adicional transformado ou consumido na própria mina está associado",
+             x4_valor_transferencia = "cada R\\$ 1,00 adicional transferido para transformação está associado",
+             x5_qtd_transformacao = "cada tonelada adicional transformada ou consumida na própria mina está associada",
+             x6_ano = "cada ano adicional está associado")
+for (v in xs) {
+  p_txt <- ifelse(pv[v] < 0.001, "p < 0,001", paste("p =", fmt3(pv[v])))
+  cat("- **", codigo[v], ".** Mantidas constantes as demais variáveis, ", unidade[v],
+      " a uma variação média de R\\$ ", fmt3(coef(Mm)[v]), " no Valor Venda (IC 95%: [",
+      fmt3(ic[v, 1]), "; ", fmt3(ic[v, 2]), "]; ", p_txt, ").\n", sep = "")
+}
+```
+
+# Etapa 8. Diagnosticar o modelo
+
+```{r vif}
+# VIF manual: 1 / (1 - R2j), em que R2j vem da regressão de Xj sobre as demais
+vif <- sapply(xs, function(v) {
+  outras <- setdiff(xs, v)
+  r2j <- summary(lm(reformulate(outras, response = v), data = df))$r.squared
+  1 / (1 - r2j)
+})
+round(vif, 3)
+```
+
+```{r graficos-diagnostico, fig.height = 8, fig.cap = "Os quatro gráficos de diagnóstico do lm()"}
+par(mfrow = c(2, 2)); plot(Mm); par(mfrow = c(1, 1))
+```
+
+```{r testes}
+# Normalidade: o shapiro.test() aceita no máximo 5.000 valores; usa-se amostra reprodutível
+set.seed(2026)
+sw <- shapiro.test(sample(resid(Mm), 5000))
+sw
+
+# Breusch-Pagan manual: regride resíduo^2 nas preditoras; LM = n * R2 ~ qui-quadrado(k)
+aux  <- lm(reformulate(xs, response = "res2"), data = cbind(df, res2 = resid(Mm)^2))
+LM   <- n * summary(aux)$r.squared
+p_bp <- pchisq(LM, df = k, lower.tail = FALSE)
+c(BP = LM, gl = k, p = p_bp)
+
+# Observações influentes
+cd <- cooks.distance(Mm)
+c(limite_4n = 4 / n, acima_4n = sum(cd > 4 / n), acima_1 = sum(cd > 1))
+df$unidade[cd > 1]
+
+# Valores ajustados negativos (Y não pode ser negativa)
+c(ajustados_negativos = sum(fitted(Mm) < 0), proporcao = mean(fitted(Mm) < 0))
+```
+
+```{r hc3}
+# Erros-padrão robustos HC3 calculados por matrizes:
+# V = (X'X)^-1 X' diag(e_i^2 / (1 - h_i)^2) X (X'X)^-1
+XtX_inv <- summary(Mm)$cov.unscaled      # (X'X)^-1 calculada pelo lm() via QR, estável
+w   <- resid(Mm) / (1 - hatvalues(Mm))
+V   <- XtX_inv %*% crossprod(X * w) %*% XtX_inv
+ep_hc3 <- sqrt(diag(V))
+t_hc3  <- coef(Mm) / ep_hc3
+p_hc3  <- 2 * pt(abs(t_hc3), df = n - k - 1, lower.tail = FALSE)
+round(cbind(coef = coef(Mm), ep_comum = summary(Mm)$coefficients[, 2],
+            ep_hc3 = ep_hc3, p_comum = pv, p_hc3 = p_hc3), 4)
+```
+
+```{r sensibilidade}
+# (a) base alternativa: com os registros suspeitos se o principal os exclui (e vice-versa)
+# (b) com log1p(Y); (c) sem X1, que é um componente de Y
+base_alt <- if (excluir_suspeitos) base_completa else base_completa[!eh_suspeito, ]
+M_alt <- lm(fml, data = base_alt)
+M_log <- lm(reformulate(xs, response = "log1p(y_valor_venda)"), data = df)
+M_sx1 <- lm(reformulate(setdiff(xs, "x1_venda"), response = "y_valor_venda"), data = df)
+hc3_p <- function(m) {                     # p-valores HC3 de qualquer modelo lm()
+  Xm <- model.matrix(m); wm <- resid(m) / (1 - hatvalues(m))
+  Vm <- summary(m)$cov.unscaled %*% crossprod(Xm * wm) %*% summary(m)$cov.unscaled
+  2 * pt(abs(coef(m) / sqrt(diag(Vm))), df = m$df.residual, lower.tail = FALSE)
+}
+round(cbind(principal = coef(Mm), base_alternativa = coef(M_alt),
+            p_hc3_base_alternativa = hc3_p(M_alt)), 4)
+round(cbind(summary(M_log)$coefficients, p_hc3 = hc3_p(M_log)), 6)
+round(cbind(summary(M_sx1)$coefficients, p_hc3 = hc3_p(M_sx1)), 4)
+c(n_principal = nobs(Mm), n_base_alternativa = nobs(M_alt),
+  R2_principal = summary(Mm)$r.squared, R2_base_alternativa = summary(M_alt)$r.squared,
+  R2_log_escala_log = summary(M_log)$r.squared, R2_sem_X1 = summary(M_sx1)$r.squared)
+```
+
+**Leitura.** VIF próximos de 1 (sem multicolinearidade relevante). Shapiro-Wilk e Breusch-Pagan rejeitam normalidade e variância constante, como mostram os gráficos (leque nos resíduos e caudas pesadas no QQ-plot). A observação mais influente, `r df$unidade[which.max(cd)]` (Cook = `r fmt3(max(cd))`), declara `r fmt3(df$x5_qtd_transformacao[which.max(cd)])` t transformadas na mina com valor de R\$ `r fmt3(df$x3_valor_transformacao[which.max(cd)])`; foi mantida para não criar regra de exclusão depois do ajuste. Com HC3, `r paste(codigo[xs][p_hc3[xs] < 0.05], collapse = ", ")` seguem significativas a 5%, e `r paste(codigo[xs][p_hc3[xs] >= 0.05], collapse = " e ")` não.
+
+**Decisão.** Manter Y em reais como modelo principal, reportar as violações como limitação e usar os erros-padrão HC3 para conferir a inferência.
+
+# Etapa 9. Validar a capacidade preditiva
+
+```{r treino-teste}
+# Divisão 70/30 por sorteio, com a semente fixada logo antes (código do roteiro)
+set.seed(2026)
+idx    <- sample(nrow(df), size = round(0.7 * nrow(df)))
+treino <- df[idx, ]; teste <- df[-idx, ]
+
+Mt   <- lm(fml, data = treino)
+pred <- predict(Mt, newdata = teste)
+erro <- teste$y_valor_venda - pred
+
+rmse <- sqrt(mean(erro^2))
+mae  <- mean(abs(erro))
+nz   <- teste$y_valor_venda != 0            # MAPE não é definido quando Y = 0
+mape <- mean(abs(erro[nz] / teste$y_valor_venda[nz])) * 100
+r2_fora   <- 1 - sum(erro^2) / sum((teste$y_valor_venda - mean(treino$y_valor_venda))^2)
+r2_dentro <- summary(Mt)$r.squared
+round(c(n_treino = nrow(treino), n_teste = nrow(teste), RMSE = rmse, MAE = mae,
+        MAPE_pct = mape, MAPE_n = sum(nz), R2_fora = r2_fora, R2_dentro = r2_dentro), 3)
+```
+
+```{r estabilidade}
+# Estabilidade: 100 divisões 70/30 diferentes
+set.seed(2026)
+r2_rep <- replicate(100, {
+  i  <- sample(nrow(df), size = round(0.7 * nrow(df)))
+  m  <- lm(fml, data = df[i, ])
+  e  <- df$y_valor_venda[-i] - predict(m, newdata = df[-i, ])
+  c(fora = 1 - sum(e^2) / sum((df$y_valor_venda[-i] - mean(df$y_valor_venda[i]))^2),
+    dentro = summary(m)$r.squared)
+})
+round(apply(r2_rep, 1, quantile, c(0, .05, .5, .95, 1)), 3)
+round(rowMeans(r2_rep), 3)
+```
+
+```{r previsto-observado, fig.cap = "Valores previstos versus observados no conjunto de teste (R$ milhões)"}
+plot(pred / 1e6, teste$y_valor_venda / 1e6, pch = 16, col = rgb(0, 0, 0, .3),
+     xlab = "Previsto (R$ milhões)", ylab = "Observado (R$ milhões)")
+abline(0, 1, lty = 2, col = "red")
+```
+
+# Etapa 10. Prever e responder à pergunta
+
+```{r residuos}
+df$ajustado <- fitted(Mm)
+df$residuo  <- resid(Mm)
+head(df[order(df$residuo), c("unidade", "y_valor_venda", "ajustado", "residuo",
+                             "x1_venda", "x2_producao_rom", "x4_valor_transferencia")], 10)
+```
+
+```{r previsao}
+# Perfil de referência: mediana de cada explicativa (ano arredondado; 8 = 2018)
+novo <- as.data.frame(lapply(df[xs], median))
+novo$x6_ano <- round(novo$x6_ano)
+novo
+predict(Mm, newdata = novo, interval = "prediction", level = 0.95)
+predict(Mm, newdata = novo, interval = "confidence", level = 0.95)
+```
+
+O intervalo de confiança estima o valor médio de Y para todas as unidades com esse perfil; o intervalo de previsão estima Y para uma única unidade e, por isso, é mais largo. O limite inferior negativo do intervalo de previsão decorre da forma linear e da grande variância dos resíduos: na prática, o intervalo útil começa em zero.
+
+# Etapa 11. Conferência para o relatório e o formulário
+
+O texto do relatório está no Arquivo 2 (modelo em R Markdown do professor). O quadro abaixo reúne os números-chave, para conferência com o relatório e com o formulário.
+
+```{r conferencia}
+ip <- predict(Mm, newdata = novo, interval = "prediction")
+icf <- predict(Mm, newdata = novo, interval = "confidence")
+tabela(data.frame(
+  Item = c("n | k | n/k", "R² | R² ajustado", "Erro-padrão residual", "F (p-valor)",
+           "Shapiro-Wilk W (p-valor)", "Breusch-Pagan (p-valor)", "Cook > 4/n | Cook > 1",
+           "VIF máximo", "Treino | teste (70/30, semente 2026)", "RMSE | MAE (teste)",
+           "R² fora | R² dentro", "R² fora em 100 divisões: mínimo | mediana | máximo",
+           "Previsão do perfil de referência", "IC 95% (valor médio)", "IP 95% (uma unidade)"),
+  Valor = c(paste(fmt_int(n), "|", k, "|", fmt3(n / k)),
+            paste(fmt3(s$r.squared), "|", fmt3(s$adj.r.squared)), fmt3(sigma(Mm)),
+            paste0(fmt3(s$fstatistic[1]), " (", fmt_p(pF), ")"),
+            paste0(fmt3(sw$statistic), " (", fmt_p(sw$p.value), ")"),
+            paste0(fmt3(LM), " (", fmt_p(p_bp), ")"),
+            paste(sum(cd > 4 / n), "|", sum(cd > 1)), fmt3(max(vif)),
+            paste(nrow(treino), "|", nrow(teste)), paste(fmt3(rmse), "|", fmt3(mae)),
+            paste(fmt3(r2_fora), "|", fmt3(r2_dentro)),
+            paste(fmt3(min(r2_rep["fora", ])), "|", fmt3(median(r2_rep["fora", ])), "|",
+                  fmt3(max(r2_rep["fora", ]))),
+            paste("R$", fmt3(icf[, "fit"])),
+            paste0("[R$ ", fmt3(icf[, "lwr"]), "; R$ ", fmt3(icf[, "upr"]), "]"),
+            paste0("[R$ ", fmt3(ip[, "lwr"]), "; R$ ", fmt3(ip[, "upr"]), "]"))),
+  "Números-chave para conferência com o relatório e o formulário")
+```
+
+```{r checklist}
+# Checklist do roteiro conferido pelo próprio script
+tabela(data.frame(
+  Item = c("n >= 30 e n/k >= 10", "De 3 a 6 explicativas", "Semente fixada (2026)",
+           "Coeficientes do lm() iguais aos de (X'X)^-1 X'y",
+           "R² e R² ajustado manuais iguais aos do summary()",
+           "VIF, Shapiro-Wilk, Breusch-Pagan e Cook calculados",
+           "Métricas calculadas no conjunto de teste (70/30)",
+           "Previsão com intervalo de confiança e de previsão"),
+  Situação = sim_nao(c(n >= 30 && n / k >= 10, k >= 3 && k <= 6, TRUE,
+                       isTRUE(all.equal(unname(b[, 1]), unname(coef(Mm)), tolerance = 1e-6)),
+                       isTRUE(all.equal(r2, s$r.squared)) && isTRUE(all.equal(r2_adj, s$adj.r.squared)),
+                       all(is.finite(c(vif, sw$p.value, p_bp, cd))),
+                       nrow(teste) == n - round(0.7 * n), all(is.finite(ip))))),
+  "Checklist do roteiro")
+```

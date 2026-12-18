@@ -1,0 +1,400 @@
+---
+title: "Avaliação 2 — Matemática Computacional"
+subtitle: "Aprendizagem Baseada em Problemas | Aulas 05 a 09"
+author: "Luis Eduardo de Sousa"
+date: "2026-06-19"
+date-format: short
+lang: pt-BR
+format:
+  html:
+    toc: true
+    toc-title: "Questões"
+    number-sections: false
+    theme: cosmo
+    code-fold: false
+    embed-resources: true
+execute:
+  echo: true
+  warning: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+# Não altere este bloco
+options(scipen = 999) # evita notação científica nos resultados
+```
+
+# Instruções gerais
+
+**Leia com atenção antes de começar:**
+
+1.  Preencha seu **nome completo** no campo `author` do cabeçalho (YAML) deste arquivo.
+2.  Todas as respostas devem ser produzidas **em linguagem R**, dentro dos blocos de código (`chunks`) indicados em cada questão. Use apenas funções do **R base** — não é necessário instalar pacotes.
+3.  Além do código, cada questão possui um item de **interpretação**, que deve ser respondido **em texto**, no espaço indicado. *Respostas numéricas corretas sem interpretação valem apenas parte da pontuação.*
+4.  Ao finalizar, clique em **Render** no RStudio para gerar o arquivo **HTML**. Verifique se o documento renderizou sem erros e se todos os resultados aparecem corretamente.
+5.  Entregue **apenas o arquivo HTML** gerado (com a opção `embed-resources: true` já configurada, o HTML é autossuficiente).
+6.  A avaliação pode ser respondida **individualmente**, **em duplas** ou **em trios**.
+
+**Critérios de avaliação (nota de 0 a 10):**
+
+| Critério                                                 | Peso |
+|----------------------------------------------------------|------|
+| Código em R correto e funcional                          | 50%  |
+| Interpretação dos resultados no contexto do problema     | 30%  |
+| Organização, clareza e renderização correta do documento | 20%  |
+
+**Dica:** funções úteis do R base: `matrix()`, `t()`, `solve()`, `det()`, `%*%`, `factorial()`, `choose()`, `sum()`, `prod()`.
+
+------------------------------------------------------------------------
+
+# Problema 1 — Controle de notas da faculdade (Matrizes) \[2,0 pontos\]
+
+A coordenação do curso de TI registrou as notas de 5 alunos em 4 avaliações (Prova 1, Prova 2, Substitutiva e Final):
+
+| Aluno   | Prova 1 | Prova 2 | Sub | Final |
+|---------|---------|---------|-----|-------|
+| Aluno 1 | 4,3     | 8,6     | 6,5 | 5,9   |
+| Aluno 2 | 8,0     | 7,4     | 8,7 | 7,2   |
+| Aluno 3 | 3,9     | 5,1     | 9,0 | 7,3   |
+| Aluno 4 | 4,9     | 8,3     | 5,4 | 7,6   |
+| Aluno 5 | 5,7     | 10,0    | 4,2 | 9,5   |
+
+**a)** Construa essa tabela como uma matriz `N` de ordem 5 × 4 no R, usando a função `matrix()`. Exiba a matriz e sua dimensão com `dim()`.
+
+```{r}
+#| label: q1a
+N <- matrix(
+  c(4.3, 8.6, 6.5, 5.9,
+    8.0, 7.4, 8.7, 7.2,
+    3.9, 5.1, 9.0, 7.3,
+    4.9, 8.3, 5.4, 7.6,
+    5.7, 10.0, 4.2, 9.5),
+  nrow = 5,
+  ncol = 4,
+  byrow = TRUE
+)
+
+rownames(N) <- paste("Aluno", 1:5)
+colnames(N) <- c("Prova 1", "Prova 2", "Sub", "Final")
+
+N
+dim(N)
+```
+
+**b)** Usando indexação de matrizes (`N[i, j]`), extraia: (1) a nota do Aluno 3 na Substitutiva; (2) todas as notas do Aluno 5; (3) todas as notas da Prova 2.
+
+```{r}
+#| label: q1b
+nota_aluno3_sub <- N["Aluno 3", "Sub"]
+notas_aluno5 <- N["Aluno 5", ]
+notas_prova2 <- N[, "Prova 2"]
+
+nota_aluno3_sub
+notas_aluno5
+notas_prova2
+```
+
+**c)** Construa a matriz transposta `t(N)` e exiba sua dimensão.
+
+```{r}
+#| label: q1c
+N_transposta <- t(N)
+
+N_transposta
+dim(N_transposta)
+```
+
+**d) Interpretação:** No contexto desse problema, o que cada linha e cada coluna da matriz transposta passam a representar? Em que situação prática a coordenação preferiria trabalhar com a transposta?
+
+> Na matriz transposta, cada linha passa a representar uma avaliação (Prova 1, Prova 2, Substitutiva e Final), e cada coluna passa a representar um aluno. A coordenação poderia preferir trabalhar com a transposta quando quisesse comparar o desempenho dos alunos por avaliação, por exemplo analisando todos os resultados da Prova 2 em uma mesma linha.
+
+------------------------------------------------------------------------
+
+# Problema 2 — Gestão de estoque de duas lojas (Operações com matrizes) \[2,0 pontos\]
+
+Uma rede possui duas lojas de informática em Brasília. As matrizes abaixo registram o estoque (em unidades) de 3 produtos (linhas: mouse, teclado, monitor) em 2 depósitos (colunas: Depósito A, Depósito B):
+
+$$\text{Janeiro} = \begin{bmatrix} 120 & 80 \\ 95 & 60 \\ 40 & 25 \end{bmatrix}
+\qquad
+\text{Fevereiro} = \begin{bmatrix} 90 & 100 \\ 70 & 85 \\ 55 & 30 \end{bmatrix}$$
+
+**a)** Crie as duas matrizes no R e calcule o **estoque total** do bimestre (soma das matrizes).
+
+```{r}
+#| label: q2a
+Janeiro <- matrix(
+  c(120, 80,
+    95, 60,
+    40, 25),
+  nrow = 3,
+  ncol = 2,
+  byrow = TRUE
+)
+
+Fevereiro <- matrix(
+  c(90, 100,
+    70, 85,
+    55, 30),
+  nrow = 3,
+  ncol = 2,
+  byrow = TRUE
+)
+
+rownames(Janeiro) <- rownames(Fevereiro) <- c("Mouse", "Teclado", "Monitor")
+colnames(Janeiro) <- colnames(Fevereiro) <- c("Deposito A", "Deposito B")
+
+estoque_total_bimestre <- Janeiro + Fevereiro
+
+Janeiro
+Fevereiro
+estoque_total_bimestre
+```
+
+**b)** Calcule a **variação de estoque** entre fevereiro e janeiro (Fevereiro − Janeiro). Exiba o resultado.
+
+```{r}
+#| label: q2b
+variacao_estoque <- Fevereiro - Janeiro
+
+variacao_estoque
+```
+
+**c)** A rede planeja **aumentar todo o estoque de fevereiro em 30%** para o mês de março. Use o produto de um número real por uma matriz para obter a projeção de março.
+
+```{r}
+#| label: q2c
+projecao_marco <- 1.3 * Fevereiro
+
+projecao_marco
+```
+
+**d)** O preço unitário de venda é: mouse R\$ 45, teclado R\$ 120, monitor R\$ 950. Construa uma matriz linha `P` (1 × 3) com os preços e use o **produto matricial** (`%*%`) para calcular o valor total do estoque de fevereiro em cada depósito.
+
+```{r}
+#| label: q2d
+P <- matrix(c(45, 120, 950), nrow = 1, ncol = 3)
+colnames(P) <- c("Mouse", "Teclado", "Monitor")
+rownames(P) <- "Preco"
+
+valor_estoque_fevereiro <- P %*% Fevereiro
+
+P
+valor_estoque_fevereiro
+```
+
+**e) Interpretação:** Observe a matriz de variação do item (b). Algum elemento ficou negativo? O que um valor negativo significa para o gestor da loja? E sobre o item (d): por que a ordem das matrizes no produto `P %*% Fevereiro` funciona, mas `Fevereiro %*% P` geraria erro?
+
+> Sim. Na matriz de variação, há valores negativos para mouse no Depósito A (-30) e teclado no Depósito A (-25). Um valor negativo significa que o estoque daquele produto naquele depósito diminuiu de janeiro para fevereiro. No item (d), o produto `P %*% Fevereiro` funciona porque as dimensões são compatíveis: `P` tem dimensão 1 × 3 e `Fevereiro` tem dimensão 3 × 2, então o resultado é 1 × 2. Já `Fevereiro %*% P` tentaria multiplicar uma matriz 3 × 2 por uma matriz 1 × 3, e as dimensões internas 2 e 1 não são iguais, gerando erro.
+
+------------------------------------------------------------------------
+
+# Problema 3 — O sistema tem solução? (Determinantes) \[2,0 pontos\]
+
+Uma analista de dados montou um modelo linear simples que resultou no sistema de equações representado pela matriz de coeficientes:
+
+$$A = \begin{bmatrix} 2 & 1 & 3 \\ 4 & 2 & 6 \\ 1 & 0 & 5 \end{bmatrix}
+\qquad
+B = \begin{bmatrix} 1 & 2 & 3 \\ 4 & 5 & 6 \\ 7 & 8 & 10 \end{bmatrix}$$
+
+**a)** Calcule, no R, o determinante das matrizes `A` e `B` usando a função `det()`.
+
+```{r}
+#| label: q3a
+A <- matrix(
+  c(2, 1, 3,
+    4, 2, 6,
+    1, 0, 5),
+  nrow = 3,
+  ncol = 3,
+  byrow = TRUE
+)
+
+B <- matrix(
+  c(1, 2, 3,
+    4, 5, 6,
+    7, 8, 10),
+  nrow = 3,
+  ncol = 3,
+  byrow = TRUE
+)
+
+det_A <- det(A)
+det_B <- det(B)
+
+det_A
+det_B
+```
+
+**b)** Para a matriz que possui inversa, calcule-a usando `solve()` e **verifique** que o produto da matriz pela sua inversa resulta na matriz identidade (use `round()` para facilitar a leitura).
+
+```{r}
+#| label: q3b
+B_inversa <- solve(B)
+verificacao_identidade <- round(B %*% B_inversa, 6)
+
+B_inversa
+verificacao_identidade
+```
+
+**c)** Confirme "manualmente" o determinante da matriz `B` aplicando a **Regra de Sarrus** no R: escreva a expressão aritmética com os elementos `B[i, j]` (produtos das diagonais), sem usar `det()`.
+
+```{r}
+#| label: q3c
+det_B_sarrus <- (
+  B[1, 1] * B[2, 2] * B[3, 3] +
+  B[1, 2] * B[2, 3] * B[3, 1] +
+  B[1, 3] * B[2, 1] * B[3, 2]
+) - (
+  B[1, 3] * B[2, 2] * B[3, 1] +
+  B[1, 1] * B[2, 3] * B[3, 2] +
+  B[1, 2] * B[2, 1] * B[3, 3]
+)
+
+det_B_sarrus
+```
+
+**d) Interpretação:** Uma das matrizes acima tem determinante igual a zero. Olhando para as linhas dessa matriz, explique **por que** isso acontece (que relação existe entre as linhas?) e o que isso implica para o sistema de equações da analista: ele tem solução única?
+
+> A matriz `A` tem determinante igual a zero porque sua segunda linha é exatamente o dobro da primeira: `(4, 2, 6) = 2 * (2, 1, 3)`. Isso mostra que há dependência linear entre as linhas, então a matriz não possui inversa. Para o sistema de equações da analista, isso significa que ele não tem solução única; dependendo do vetor de termos independentes, o sistema pode não ter solução ou pode ter infinitas soluções.
+
+------------------------------------------------------------------------
+
+# Problema 4 — Segurança de senhas no TI (Análise combinatória) \[2,0 pontos\]
+
+A equipe de segurança da informação da faculdade precisa definir a política de senhas do novo sistema acadêmico.
+
+**a)** Quantas senhas de 4 dígitos numéricos (0 a 9) são possíveis **com repetição** de dígitos? E **sem repetição**? Calcule as duas quantidades no R (use o princípio fundamental da contagem e/ou `factorial()`).
+
+```{r}
+#| label: q4a
+senhas_com_repeticao <- 10^4
+senhas_sem_repeticao <- 10 * 9 * 8 * 7
+senhas_sem_repeticao_factorial <- factorial(10) / factorial(10 - 4)
+
+senhas_com_repeticao
+senhas_sem_repeticao
+senhas_sem_repeticao_factorial
+```
+
+**b)** O sistema sorteia, para cada usuário, um **comitê de redefinição de senha** formado por 3 servidores escolhidos entre 10 disponíveis. A ordem da escolha não importa. Quantos comitês diferentes são possíveis? Use `choose()` e confirme o resultado com a fórmula da combinação escrita com `factorial()`.
+
+```{r}
+#| label: q4b
+comites_choose <- choose(10, 3)
+comites_factorial <- factorial(10) / (factorial(3) * factorial(10 - 3))
+
+comites_choose
+comites_factorial
+```
+
+**c)** Já o **painel de premiação** do hackathon da faculdade escolhe, entre os mesmos 10 servidores, um presidente, um secretário e um relator (cargos distintos). Quantas formações são possíveis? Calcule no R.
+
+```{r}
+#| label: q4c
+formacoes_painel <- factorial(10) / factorial(10 - 3)
+
+formacoes_painel
+```
+
+**d)** Quantos anagramas distintos possui a palavra **BRASILIA** (atenção às letras repetidas)? Calcule no R com `factorial()`.
+
+```{r}
+#| label: q4d
+anagramas_brasilia <- factorial(8) / (factorial(2) * factorial(2))
+
+anagramas_brasilia
+```
+
+**e) Interpretação:** Os itens (b) e (c) usam os mesmos 10 servidores e grupos de 3 pessoas, mas os resultados são diferentes. Explique, com suas palavras, **qual é o critério** que define quando um problema é de combinação e quando é de arranjo, e por que isso muda tanto o resultado.
+
+> A combinação é usada quando a ordem da escolha não importa. No comitê de redefinição de senha, escolher Ana, Bruno e Carla gera o mesmo comitê que escolher Bruno, Carla e Ana. Já o arranjo é usado quando a ordem ou a função ocupada importa. No painel do hackathon, uma pessoa ser presidente é diferente de ser secretária ou relatora. Por isso o resultado do arranjo é maior: ele conta as diferentes distribuições dos cargos.
+
+------------------------------------------------------------------------
+
+# Problema 5 — Lote de peças com defeito (Probabilidade) \[2,0 pontos\]
+
+O laboratório de hardware da faculdade recebeu um lote com **120 fontes de alimentação**, das quais **36 estão com defeito** e 84 estão perfeitas. Além disso, no estoque há fichas numeradas de 1 a 200 usadas para sorteio de bancadas.
+
+**a)** Sorteando uma fonte ao acaso, qual a probabilidade de ela ser **perfeita**? E de ser **defeituosa**? Calcule no R e apresente os resultados em fração decimal **e** em percentual.
+
+```{r}
+#| label: q5a
+total_fontes <- 120
+fontes_defeituosas <- 36
+fontes_perfeitas <- 84
+
+prob_perfeita <- fontes_perfeitas / total_fontes
+prob_defeituosa <- fontes_defeituosas / total_fontes
+
+probabilidades_fontes <- c(
+  perfeita_decimal = prob_perfeita,
+  perfeita_percentual = prob_perfeita * 100,
+  defeituosa_decimal = prob_defeituosa,
+  defeituosa_percentual = prob_defeituosa * 100
+)
+
+probabilidades_fontes
+```
+
+**b)** Sorteando uma ficha da urna (1 a 200), qual a probabilidade de obter um número **maior que 80**? Construa o espaço amostral no R com `1:200` e use operações vetoriais (ex.: `sum(fichas > 80)`) para contar os casos favoráveis.
+
+```{r}
+#| label: q5b
+fichas <- 1:200
+casos_favoraveis_maior_80 <- sum(fichas > 80)
+prob_maior_80 <- casos_favoraveis_maior_80 / length(fichas)
+
+casos_favoraveis_maior_80
+prob_maior_80
+prob_maior_80 * 100
+```
+
+**c)** No lançamento de **dois dados**, calcule a probabilidade de a soma das faces ser **igual a 9** e de ser **maior que 9**. Dica: construa todo o espaço amostral com `expand.grid(d1 = 1:6, d2 = 1:6)` e conte os casos favoráveis.
+
+```{r}
+#| label: q5c
+dados <- expand.grid(d1 = 1:6, d2 = 1:6)
+somas <- dados$d1 + dados$d2
+
+casos_soma_igual_9 <- sum(somas == 9)
+casos_soma_maior_9 <- sum(somas > 9)
+
+prob_soma_igual_9 <- casos_soma_igual_9 / length(somas)
+prob_soma_maior_9 <- casos_soma_maior_9 / length(somas)
+
+casos_soma_igual_9
+prob_soma_igual_9
+casos_soma_maior_9
+prob_soma_maior_9
+```
+
+**d)** Ainda com os dois dados: qual a probabilidade de a soma ser **igual a 13**? E **menor que 15**? Calcule no R.
+
+```{r}
+#| label: q5d
+casos_soma_igual_13 <- sum(somas == 13)
+casos_soma_menor_15 <- sum(somas < 15)
+
+prob_soma_igual_13 <- casos_soma_igual_13 / length(somas)
+prob_soma_menor_15 <- casos_soma_menor_15 / length(somas)
+
+casos_soma_igual_13
+prob_soma_igual_13
+casos_soma_menor_15
+prob_soma_menor_15
+```
+
+**e) Interpretação:** Os resultados do item (d) correspondem a dois tipos especiais de evento estudados em aula. Como eles se chamam e o que seus valores de probabilidade (0 e 1) significam na prática? Por fim: se o laboratório sortear uma fonte, verificar que é defeituosa e **não devolvê-la ao lote**, a probabilidade do segundo sorteio muda? Explique.
+
+> A soma igual a 13 no lançamento de dois dados é um evento impossível, pois a maior soma possível é 12; por isso sua probabilidade é 0. A soma menor que 15 é um evento certo, pois todas as somas possíveis com dois dados são menores que 15; por isso sua probabilidade é 1. Se o laboratório sortear uma fonte defeituosa e não devolvê-la ao lote, a probabilidade do segundo sorteio muda, porque o total passa de 120 para 119 fontes e a quantidade de defeituosas passa de 36 para 35. Assim, a probabilidade de sortear outra fonte defeituosa passa a ser 35/119, enquanto a probabilidade de sortear uma fonte perfeita passa a ser 84/119.
+
+------------------------------------------------------------------------
+
+# Declaração de autoria
+
+> Declaro que esta atividade foi desenvolvida individualmente por mim e que o código apresentado é de minha autoria.
+
+**Nome:** Luis Eduardo de Sousa
+
+**Data:** 19 / 06 / 2026
