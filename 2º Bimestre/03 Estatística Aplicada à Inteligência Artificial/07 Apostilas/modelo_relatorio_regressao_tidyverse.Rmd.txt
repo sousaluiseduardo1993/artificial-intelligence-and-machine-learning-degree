@@ -1,0 +1,350 @@
+---
+title: "Relatório Analítico: [título do projeto]"
+subtitle: "Estatística Aplicada à Inteligência Artificial, 2026.2"
+author:
+  - "[Integrante 1]"
+  - "[Integrante 2]"
+  - "[Integrante 3]"
+  - "[Integrante 4]"
+date: "30 de novembro de 2026"
+output:
+  word_document:
+    toc: true
+    fig_caption: true
+# Para PDF (exige LaTeX instalado), troque o bloco acima por:
+# output:
+#   pdf_document:
+#     toc: true
+---
+
+```{r setup, include=FALSE}
+# ---------------------------------------------------------------------------
+# MODELO DO RELATÓRIO (R Markdown + tidyverse)
+# Requisitos: R 4.1 ou superior e o pacote tidyverse:
+#   install.packages("tidyverse")
+# O pacote broom é instalado junto com o tidyverse, mas não é carregado por
+# library(tidyverse); por isso ele é carregado abaixo.
+# Cada seção do relatório corresponde às Etapas 1 a 10 do roteiro.
+# Substitua tudo que estiver entre [colchetes].
+# ---------------------------------------------------------------------------
+library(tidyverse)   # readr, dplyr, tidyr, ggplot2, purrr, tibble, stringr
+library(broom)       # tidy(), glance(), augment(): resultados do modelo em tabelas
+library(knitr)       # kable(): formata as tabelas do relatório
+
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE,
+                      fig.align = "center", dpi = 150)
+options(OutDec = ",")            # vírgula decimal nos resultados
+theme_set(theme_minimal(base_size = 11))
+set.seed(2026)                   # semente fixa: resultados reproduzíveis
+
+# ---- PARÂMETROS DA EQUIPE (edite aqui; o resto do código se adapta) --------
+arquivo    <- "HousePrices.csv"                 # arquivo de dados na mesma pasta
+y_nome     <- "Preco"                           # variável dependente
+preditoras <- c("Quartos", "Renda", "TaxaImposto", "Comercial")
+id_nome    <- NULL                              # coluna com o nome da unidade (ou NULL)
+# Se os nomes das colunas do arquivo forem diferentes dos acima, informe os
+# nomes novos NA MESMA ORDEM das colunas do arquivo (ou use NULL para manter):
+nomes_novos <- c("Preco", "Quartos", "Renda", "TaxaImposto", "Comercial")
+# -----------------------------------------------------------------------------
+
+df <- read_csv(arquivo)    # CSV brasileiro (; e vírgula decimal): read_csv2(arquivo)
+if (!is.null(nomes_novos)) names(df) <- nomes_novos
+
+# Base de trabalho: guarda a identificação da unidade e remove linhas com ausentes
+base <- df |>
+  mutate(unidade = if (is.null(id_nome)) row_number() else .data[[id_nome]]) |>
+  select(unidade, all_of(c(y_nome, preditoras))) |>
+  drop_na()
+
+dados <- base |> select(-unidade)      # só as variáveis do modelo
+n <- nrow(dados); k <- length(preditoras)
+fml <- reformulate(preditoras, response = y_nome)
+
+# Formato longo (uma linha por variável e observação), usado em vários gráficos
+dados_longo <- dados |>
+  pivot_longer(everything(), names_to = "variavel", values_to = "valor") |>
+  mutate(variavel = factor(variavel, levels = names(dados)))
+```
+
+# Resumo
+
+[ESCREVA em 150 a 200 palavras: pergunta de pesquisa, base de dados, método, principais resultados com números e conclusão. Escreva por último.]
+
+# 1. Introdução
+
+[ESCREVA: contexto do tema, pergunta de pesquisa em uma frase (na forma "quais fatores estão associados a Y, e com que intensidade, mantidos os demais constantes?") e objetivo do relatório. Lembre que o modelo mede associação, e não causalidade.]
+
+**Variáveis do estudo.** A tabela abaixo define cada variável e justifica a presença de cada explicativa no modelo.
+
+| Variável | Descrição | Unidade | Papel | Justificativa (teoria ou literatura) |
+|:--|:--|:--|:--:|:--|
+| [Y] | [descrição] | [unidade] | Y | variável dependente |
+| [X1] | [descrição] | [unidade] | X | [por quê] |
+| [X2] | [descrição] | [unidade] | X | [por quê] |
+| [X3] | [descrição] | [unidade] | X | [por quê] |
+
+# 2. Dados e método
+
+## 2.1 Base de dados
+
+[ESCREVA: fonte, link, data de acesso, ano de referência, unidade de observação, licença e por que a base é adequada à pergunta (ficha completa no Apêndice A). Informe ausências e como foram tratadas.]
+
+Foram utilizadas `r n` observações e `r k` variáveis explicativas (`r round(n / k, 1)` observações por explicativa).
+
+## 2.2 Especificação do modelo
+
+O modelo estimado por mínimos quadrados ordinários é:
+
+$$Y_i = \beta_0 + \beta_1 X_{1i} + \dots + \beta_k X_{ki} + \varepsilon_i$$
+
+[ESCREVA: justifique a escolha das variáveis e da forma funcional (linear ou com log).]
+
+# 3. Análise exploratória
+
+```{r descritivas}
+dados_longo |>
+  group_by(variavel) |>
+  summarise(Média = mean(valor), `Desvio-padrão` = sd(valor), Mínimo = min(valor),
+            Mediana = median(valor), Máximo = max(valor)) |>
+  rename(Variável = variavel) |>
+  kable(digits = 2, caption = "Tabela 1. Estatísticas descritivas.")
+```
+
+```{r histogramas, fig.height=5, fig.width=7, fig.cap="Figura 1. Distribuição das variáveis."}
+ggplot(dados_longo, aes(valor)) +
+  geom_histogram(bins = 20, fill = "grey70", color = "white") +
+  facet_wrap(~ variavel, scales = "free") +
+  labs(x = NULL, y = "Frequência")
+```
+
+```{r outliers}
+dados_longo |>
+  group_by(variavel) |>
+  summarise(q1 = quantile(valor, .25), q3 = quantile(valor, .75),
+            Outliers = sum(valor < q1 - 1.5 * (q3 - q1) | valor > q3 + 1.5 * (q3 - q1))) |>
+  select(Variável = variavel, Outliers) |>
+  kable(caption = "Tabela 2. Valores atípicos pela regra de 1,5 vez o intervalo interquartil.")
+```
+
+[ESCREVA: leitura das descritivas e dos histogramas; decisão sobre os outliers, com justificativa (manter ou tratar).]
+
+```{r dispersao, fig.height=5, fig.width=7, fig.cap="Figura 2. Relação de cada explicativa com a variável dependente, com reta de regressão simples."}
+dados |>
+  pivot_longer(all_of(preditoras), names_to = "explicativa", values_to = "valor") |>
+  ggplot(aes(valor, .data[[y_nome]])) +
+  geom_point(alpha = .6, color = "grey30") +
+  geom_smooth(method = "lm", se = FALSE, color = "#1F6FB2") +
+  facet_wrap(~ explicativa, scales = "free_x") +
+  labs(x = NULL, y = y_nome)
+```
+
+```{r correlacao, fig.height=4.5, fig.width=5.5, fig.cap="Figura 3. Matriz de correlação de Pearson."}
+cor(dados) |>
+  as_tibble(rownames = "var1") |>
+  pivot_longer(-var1, names_to = "var2", values_to = "r") |>
+  mutate(var1 = factor(var1, levels = names(dados)),
+         var2 = factor(var2, levels = rev(names(dados)))) |>
+  ggplot(aes(var1, var2, fill = r)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = round(r, 2)), size = 3) +
+  scale_fill_gradient2(low = "#C0392B", mid = "white", high = "#1F6FB2", limits = c(-1, 1)) +
+  labs(x = NULL, y = NULL, fill = "r")
+```
+
+[ESCREVA: quais X mais se associam a Y e quais X se associam entre si (risco de multicolinearidade).]
+
+## 3.1 Regressões simples
+
+```{r simples}
+simples <- map_dfr(preditoras, \(v) {
+  m <- lm(reformulate(v, response = y_nome), data = dados)
+  tidy(m) |>
+    filter(term != "(Intercept)") |>
+    bind_cols(glance(m) |> select(r.squared))
+})
+
+simples |>
+  select(Variável = term, Coeficiente = estimate, `p-valor` = p.value, R2 = r.squared) |>
+  kable(digits = 4, caption = "Tabela 3. Regressões simples de Y contra cada explicativa.")
+```
+
+[ESCREVA: sinal e significância de cada associação bruta. Cite o nível de significância usado.]
+
+# 4. Resultados
+
+## 4.1 Modelo de regressão múltipla
+
+```{r modelo}
+Mm      <- lm(fml, data = dados)
+ajuste  <- glance(Mm)
+
+tidy(Mm, conf.int = TRUE) |>
+  select(Termo = term, Coeficiente = estimate, `Erro-padrão` = std.error, t = statistic,
+         `p-valor` = p.value, `IC 2,5%` = conf.low, `IC 97,5%` = conf.high) |>
+  kable(digits = 4, caption = "Tabela 4. Modelo de regressão linear múltipla estimado por MQO.")
+```
+
+O modelo apresenta R² = `r format(round(ajuste$r.squared, 3))`, R² ajustado = `r format(round(ajuste$adj.r.squared, 3))` e erro-padrão residual = `r format(round(ajuste$sigma, 2))`. O teste F global resulta em F = `r format(round(ajuste$statistic, 2))` (p = `r format.pval(ajuste$p.value, digits = 3)`).
+
+[ESCREVA: equação estimada com os valores numéricos e uma frase de interpretação para R², R² ajustado e teste F. Lembre: R² alto não prova causalidade.]
+
+## 4.2 Interpretação dos coeficientes
+
+```{r comparacao}
+simples |>
+  select(term, Simples = estimate) |>
+  inner_join(tidy(Mm) |> select(term, Múltiplo = estimate), by = "term") |>
+  rename(Variável = term) |>
+  kable(digits = 3, caption = "Tabela 5. Coeficientes: regressão simples versus múltipla.")
+```
+
+[ESCREVA um parágrafo por variável no formato: "Mantidas constantes as demais variáveis, cada [unidade] adicional de X está associada a uma variação média de [valor] em Y (IC 95%: [a; b]; p = [valor])". Comente onde o sinal ou a magnitude mudou entre a simples e a múltipla.]
+
+# 5. Diagnóstico e validação
+
+## 5.1 Pressupostos do modelo
+
+```{r diagnostico}
+aug <- augment(Mm)
+
+vif <- map_dbl(preditoras, \(v) {
+  r2j <- summary(lm(reformulate(setdiff(preditoras, v), response = v), data = dados))$r.squared
+  1 / (1 - r2j)
+}) |> set_names(preditoras)
+
+sw   <- shapiro.test(aug$.resid)
+aux  <- lm(reformulate(preditoras, response = "res2"), data = mutate(dados, res2 = aug$.resid^2))
+p_bp <- pchisq(n * summary(aux)$r.squared, df = k, lower.tail = FALSE)   # Breusch-Pagan
+n_infl <- sum(aug$.cooksd > 4 / n)
+
+tibble(
+  Verificação = c(paste0("VIF máximo (", names(which.max(vif)), ")"),
+                  "Shapiro-Wilk (normalidade): p-valor",
+                  "Breusch-Pagan (variância constante): p-valor",
+                  "Observações com distância de Cook > 4/n"),
+  Resultado = c(format(round(max(vif), 2)), format.pval(sw$p.value, digits = 3),
+                format.pval(p_bp, digits = 3), as.character(n_infl))
+) |> kable(caption = "Tabela 6. Diagnóstico do modelo.")
+
+enframe(vif, name = "Variável", value = "VIF") |>
+  kable(digits = 2, caption = "Tabela 7. Fator de inflação da variância (VIF) por explicativa.")
+```
+
+```{r residuos1, fig.height=3.6, fig.width=6, fig.cap="Figura 4. Resíduos versus valores ajustados (linearidade e variância constante)."}
+ggplot(aug, aes(.fitted, .resid)) +
+  geom_point(alpha = .6, color = "grey30") +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_smooth(se = FALSE, color = "#1F6FB2", linewidth = .7) +
+  labs(x = "Valores ajustados", y = "Resíduos")
+```
+
+```{r residuos2, fig.height=3.6, fig.width=6, fig.cap="Figura 5. Gráfico quantil-quantil dos resíduos padronizados (normalidade)."}
+ggplot(aug, aes(sample = .std.resid)) +
+  stat_qq(alpha = .6, color = "grey30") + stat_qq_line(color = "#1F6FB2") +
+  labs(x = "Quantis teóricos", y = "Resíduos padronizados")
+```
+
+```{r residuos3, fig.height=3.6, fig.width=6, fig.cap="Figura 6. Distância de Cook por observação (linha tracejada: 4/n)."}
+aug |>
+  mutate(obs = row_number()) |>
+  ggplot(aes(obs, .cooksd)) +
+  geom_col(fill = "grey60") +
+  geom_hline(yintercept = 4 / n, linetype = "dashed", color = "#C0392B") +
+  labs(x = "Observação", y = "Distância de Cook")
+```
+
+[ESCREVA: o que cada gráfico e teste mostra; decisão tomada (transformar Y, rever variáveis ou reportar limitação). Regras de bolso: VIF acima de 5 pede atenção, acima de 10 pede ação. Teste com p-valor acima de 0,05 não prova que o pressuposto vale; olhe os gráficos.]
+
+## 5.2 Validação preditiva (treino e teste)
+
+```{r validacao}
+com_id <- dados |> mutate(linha = row_number())
+treino <- com_id |> slice_sample(prop = 0.7)
+teste  <- com_id |> anti_join(treino, by = "linha")
+
+Mt <- lm(fml, data = treino)
+teste <- teste |>
+  mutate(previsto = predict(Mt, newdata = teste),
+         erro     = .data[[y_nome]] - previsto)
+
+teste |>
+  summarise(RMSE = sqrt(mean(erro^2)),
+            MAE  = mean(abs(erro)),
+            `MAPE (%)` = 100 * mean(abs(erro / .data[[y_nome]])),
+            `R² fora da amostra` = 1 - sum(erro^2) / sum((.data[[y_nome]] - mean(treino[[y_nome]]))^2)) |>
+  pivot_longer(everything(), names_to = "Métrica", values_to = "Valor") |>
+  bind_rows(tibble(Métrica = "R² dentro da amostra (treino)", Valor = glance(Mt)$r.squared)) |>
+  kable(digits = 3, caption = "Tabela 8. Desempenho preditivo (70% treino, 30% teste).")
+```
+
+```{r previsto, fig.height=4, fig.width=5, fig.cap="Figura 7. Valores previstos versus observados no conjunto de teste."}
+ggplot(teste, aes(previsto, .data[[y_nome]])) +
+  geom_point(alpha = .7, color = "grey30") +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "#1F6FB2") +
+  labs(x = "Previsto", y = "Observado")
+```
+
+[ESCREVA: compare R² dentro e fora da amostra; comente estabilidade e sinais de sobreajuste. Opcional: repita a divisão com outras sementes.]
+
+# 6. Previsão e discussão
+
+```{r residuos-unidades}
+tibble(Unidade = base$unidade, Observado = dados[[y_nome]],
+       Ajustado = fitted(Mm), Resíduo = resid(Mm)) |>
+  arrange(Resíduo) |>
+  slice_head(n = 10) |>
+  kable(digits = 2, caption = "Tabela 9. Unidades com os menores resíduos (valor observado abaixo do previsto pelo modelo).")
+```
+
+```{r previsao}
+# Perfil de referência: mediana de cada explicativa. Troque por um perfil de interesse.
+novo <- dados |> summarise(across(all_of(preditoras), median))
+
+bind_rows(
+  as_tibble(predict(Mm, newdata = novo, interval = "confidence", level = 0.95)) |>
+    mutate(Intervalo = "Confiança (valor médio)"),
+  as_tibble(predict(Mm, newdata = novo, interval = "prediction", level = 0.95)) |>
+    mutate(Intervalo = "Previsão (uma unidade)")
+) |>
+  select(Intervalo, Previsão = fit, `Limite inferior` = lwr, `Limite superior` = upr) |>
+  kable(digits = 2, caption = "Tabela 10. Previsão para o perfil de referência, com 95% de confiança.")
+
+kable(novo, digits = 2, caption = "Tabela 11. Perfil de referência utilizado (mediana das explicativas).")
+```
+
+[ESCREVA: responda à pergunta de pesquisa com base nos resultados. Explique a diferença entre intervalo de confiança (valor médio) e de previsão (uma unidade). Discuta o que o modelo não captura. Resíduo extremo é o que o modelo não explica, não prova de que a unidade seja "barata" ou "cara".]
+
+# 7. Limitações e conclusão
+
+[ESCREVA: limitações (dados, especificação, pressupostos, variáveis omitidas, associação não é causalidade), próximos passos e conclusão em até uma página.]
+
+# Referências
+
+[LISTE em ABNT as obras e as fontes de dados citadas. Sugestões do roteiro:]
+
+BADDELEY, M. C.; BARROWCLOUGH, D. V. *Running Regressions*: a practical guide to quantitative research in economics, finance and development studies. Cambridge: Cambridge University Press, 2009.
+
+PEDACE, R. *Econometrics For Dummies*. Hoboken: John Wiley & Sons, 2013.
+
+WICKHAM, H. et al. Welcome to the tidyverse. *Journal of Open Source Software*, v. 4, n. 43, 1686, 2019.
+
+# Apêndice A: ficha de validação da base
+
+| Item | Preenchimento da equipe |
+|:--|:--|
+| Fonte e link | [ ] |
+| Data de acesso e ano de referência | [ ] |
+| Unidade de observação | [ ] |
+| Variável dependente (Y) e unidade | [ ] |
+| Variáveis explicativas (X1…Xk) | [ ] |
+| n, k e observações por explicativa | [ ] |
+| Percentual de valores ausentes | [ ] |
+| Licença de uso | [ ] |
+| Por que a base responde à pergunta | [ ] |
+
+# Apêndice B: script em R
+
+O código abaixo reúne todos os trechos executados neste relatório.
+
+```{r apendice-codigo, ref.label=setdiff(knitr::all_labels(), "apendice-codigo"), echo=TRUE, eval=FALSE}
+```
