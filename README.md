@@ -10,16 +10,6 @@
 | Turno | Noturno |
 | Carga horária | 2.000 horas |
 | Unidades curriculares | 32 |
-
-## Integrantes
-
-- Vanessa da Fonseca Guimarães
-- Thiago Fernandes de Oliveira
-- Marcelo Carboni Gomes
-- Marcileide Cardoso de Souza
-- Luiz Antonio Gouveira de Oliveira
-- Felippe Pires Ferreira
-- Welber Santos de Oliveira
-- Marcio Alves Barros
+| Professores | Vanessa da Fonseca Guimarães<br>Thiago Fernandes de Oliveira<br>Marcelo Carboni Gomes<br>Marcileide Cardoso de Souza<br>Luiz Antonio Gouveira de Oliveira<br>Felippe Pires Ferreira<br>Welber Santos de Oliveira<br>Marcio Alves Barros |
 
 *Data de referência: 15/12/2026*
