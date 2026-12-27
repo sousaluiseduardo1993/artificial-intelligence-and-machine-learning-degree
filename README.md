@@ -1,32 +1,28 @@
-# Inteligência Artificial e Machine Learning
+<h1 align="center">Inteligência Artificial e Machine Learning</h1>
 
-**Faculdade de Tecnologia e Inovação Senac-DF**
+<p align="center">
+  <strong>Faculdade de Tecnologia e Inovação Senac-DF</strong>
+</p>
+
+<p align="center">
+  <strong>2.000</strong> horas &nbsp;·&nbsp;
+  <strong>32</strong> unidades curriculares &nbsp;·&nbsp;
+  <strong>8</strong> docentes
+</p>
+
+## 📅 Turma 2026–2027
+
+| Início     | Término    | Turno   | Local das aulas        |
+| :--------- | :--------- | :------ | :--------------------- |
+| 23/02/2026 | 04/12/2027 | Noturno | 913 Sul, Brasília – DF |
+
+## 👥 Corpo docente
 
 <table>
-  <thead>
-    <tr>
-      <th colspan="2">Informações do curso</th>
-    </tr>
-  </thead>
   <tbody>
     <tr>
-      <td><strong>Início</strong><br>23/02/2026</td>
-      <td><strong>Término</strong><br>04/12/2027</td>
-    </tr>
-    <tr>
-      <td><strong>Turno</strong><br>Noturno</td>
-      <td><strong>Local</strong><br>913 Sul, Brasília – DF</td>
-    </tr>
-    <tr>
-      <td><strong>Carga horária</strong><br>2.000 horas</td>
-      <td><strong>Unidades curriculares</strong><br>32</td>
-    </tr>
-    <tr>
-      <th colspan="2">Professores</th>
-    </tr>
-    <tr>
-      <td>Felippe Pires Ferreira</td>
-      <td>Luiz Antonio Gouveira de Oliveira</td>
+      <td width="50%">Felippe Pires Ferreira</td>
+      <td width="50%">Luiz Antonio Gouveira de Oliveira</td>
     </tr>
     <tr>
       <td>Marcelo Carboni Gomes</td>
@@ -42,5 +38,3 @@
     </tr>
   </tbody>
 </table>
-
-*Data de referência: 15/12/2026*
