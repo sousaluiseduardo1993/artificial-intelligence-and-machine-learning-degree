@@ -114,23 +114,23 @@ A matriz de 2026 segue o boletim de 13/12/2026. Para 2027, a referência é a se
 ## Corpo docente
 
 <table>
-  <tbody>
-    <tr>
-      <td width="50%">Felippe Pires Ferreira</td>
-      <td width="50%">Luiz Antonio Gouveira de Oliveira</td>
-    </tr>
-    <tr>
-      <td>Marcelo Carboni Gomes</td>
-      <td>Marcileide Cardoso de Souza</td>
-    </tr>
-    <tr>
-      <td>Marcio Alves Barros</td>
-      <td>Thiago Fernandes de Oliveira</td>
-    </tr>
-    <tr>
-      <td colspan="2" align="center">Vanessa da Fonseca Guimarães</td>
-    </tr>
-  </tbody>
+  <tr>
+    <td width="50%" valign="top">
+      <ul>
+        <li>Felippe Pires Ferreira</li>
+        <li>Luiz Antonio Gouveira de Oliveira</li>
+        <li>Marcelo Carboni Gomes</li>
+        <li>Marcileide Cardoso de Souza</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <ul>
+        <li>Marcio Alves Barros</li>
+        <li>Thiago Fernandes de Oliveira</li>
+        <li>Vanessa da Fonseca Guimarães</li>
+      </ul>
+    </td>
+  </tr>
 </table>
 
 ---
