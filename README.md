@@ -128,8 +128,7 @@ A matriz de 2026 segue o boletim de 13/12/2026. Para 2027, a referência é a se
       <td>Thiago Fernandes de Oliveira</td>
     </tr>
     <tr>
-      <td>Vanessa da Fonseca Guimarães</td>
-      <td>Welber Santos de Oliveira</td>
+      <td colspan="2" align="center">Vanessa da Fonseca Guimarães</td>
     </tr>
   </tbody>
 </table>
